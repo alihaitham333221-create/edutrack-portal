@@ -105,7 +105,7 @@ async function syncFullData(payload) {
   const deduplicatedStudentsMap = new Map();
 
   for (const st of students) {
-    const barcode = (st.barcode || st.id || '').trim();
+    const barcode = (st.barcode || '').trim();
     if (!barcode) continue;
 
     internalIdToBarcodeMap.set(st.id, barcode);
@@ -191,7 +191,25 @@ async function syncFullData(payload) {
     resultStats.studentsUpserted = studentOps.length;
   }
 
-  // ── 4. Process Attendance (Bulk) ────────────────────────────────────────────
+  // ── 4. Preload missing referenced sessions for partial sync payloads ────────
+  const missingSessionIds = new Set();
+  for (const att of attendance) {
+    if (att.sessionId && !sessionMap.has(att.sessionId)) missingSessionIds.add(att.sessionId);
+  }
+  for (const q of quizzes) {
+    if (q.sessionId && !sessionMap.has(q.sessionId)) missingSessionIds.add(q.sessionId);
+  }
+  if (missingSessionIds.size > 0) {
+    const existingSessions = await Session.find(
+      { sessionId: { $in: Array.from(missingSessionIds) } },
+      'sessionId title groupId groupName center date time'
+    ).lean();
+    for (const s of existingSessions) {
+      sessionMap.set(s.sessionId, s);
+    }
+  }
+
+  // ── 5. Process Attendance (Bulk) ────────────────────────────────────────────
   const attendanceOpsMap = new Map();
   for (const att of attendance) {
     if (!att.id || !att.sessionId || !att.studentId) continue;
@@ -230,12 +248,12 @@ async function syncFullData(payload) {
     resultStats.attendanceUpserted = attendanceOpsMap.size;
   }
 
-  // ── 5. Process Quiz Results (Bulk) ──────────────────────────────────────────
+  // ── 6. Process Quiz Results (Bulk) ──────────────────────────────────────────
   const quizOpsMap = new Map();
   for (const q of quizzes) {
     if (!q.id || !q.sessionId || !q.studentId) continue;
 
-    const studentBarcode = internalIdToBarcodeMap.get(q.studentId) || q.studentId;
+    const studentBarcode = internalIdToBarcodeMap.get(q.studentId) || q.barcode || q.studentId;
     const sessionInfo    = sessionMap.get(q.sessionId);
     const score          = Number(q.score)    || 0;
     const maxScore       = Number(q.maxScore) || 100;

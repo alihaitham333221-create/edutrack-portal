@@ -5,7 +5,7 @@ const rateLimit = require('express-rate-limit');
 // Rate limiter for verification (login) attempts
 const verifyLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 10, // Limit each IP to 10 requests per windowMs
+  max: 50, // Limit each IP to 50 requests per windowMs (raised from 10 to handle shared IPs / school WiFi)
   message: {
     success: false,
     message: 'Too many verification attempts from this IP, please try again after 15 minutes.',
